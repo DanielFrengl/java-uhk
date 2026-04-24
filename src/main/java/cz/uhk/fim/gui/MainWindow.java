@@ -1,13 +1,18 @@
 package cz.uhk.fim.gui;
 
+import cz.uhk.fim.commands.AddObjectCommand;
+import cz.uhk.fim.commands.ClearAllCommand;
+import cz.uhk.fim.commands.DeleteObjectCommand;
 import cz.uhk.fim.model.*;
 import cz.uhk.fim.model.Rectangle;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionEvent;
+import java.awt.event.*;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Stack;
 
 import static java.awt.Color.*;
 
@@ -15,15 +20,29 @@ public class MainWindow extends javax.swing.JFrame {
     TriangleEditWindow winTri;
     CircleEditWindow winCirc;
     RectangleEditWindow winRect;
+    LineEditWindow winLine;
+    EraseWindow winEra;
 
-    JPanel controlPanel;
+    MujDrawPanel drawPanel;
+    JPanel controlPanel, objectPanel, actionPanel;
     JTextField tfx, tfy;
     JLabel labx, laby;
-    JButton btCircle, btRectangle, btTriangle;
+    JList list, actionList;
+    JScrollPane scList, scActionList;
+    JButton btCircle, btRectangle, btTriangle, btLine, btUndo, btRedo;
     JComboBox<Barva> cbBarva;
-    JCheckBox xbFilled;
+    JCheckBox xbFilled, xbEraser;
 
     private List<GraphObject> objects = new ArrayList<>();
+    private List<GraphObject> selectedObjects = new ArrayList<>();
+
+    public UndoManager getUndoManager() {
+        return undoManager;
+    }
+
+    public List<GraphObject> getObjects() {
+        return objects;
+    }
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(new Runnable() {
@@ -33,12 +52,31 @@ public class MainWindow extends javax.swing.JFrame {
         });
     }
 
+
+
     public MainWindow() {
         super("Grafika");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         initGui();
         initData();
+        initWindows();
         initListeners();
+
+    }
+
+    private UndoManager undoManager = new UndoManager();
+
+    private void initWindows() {
+        winTri = new TriangleEditWindow(this);
+        winCirc = new CircleEditWindow(this);
+        winRect = new RectangleEditWindow(this);
+        winLine = new LineEditWindow(this);
+        winEra = new EraseWindow(this);
+        winTri.setVisible(false);
+        winCirc.setVisible(false);
+        winRect.setVisible(false);
+        winLine.setVisible(false);
+        winEra.setVisible(false);
     }
 
     private void initGui()
@@ -67,34 +105,174 @@ public class MainWindow extends javax.swing.JFrame {
         controlPanel.add(btRectangle);
         btTriangle = new JButton("Triangle");
         controlPanel.add(btTriangle);
+        btLine = new JButton("Line");
+        controlPanel.add(btLine);
+        xbEraser = new JCheckBox("Eraser", false);
+        controlPanel.add(xbEraser);
+
+        btUndo = new JButton("Undo");
+        controlPanel.add(btUndo);
+        btRedo = new JButton("Redo");
+        controlPanel.add(btRedo);
 
         add(controlPanel, BorderLayout.SOUTH);
-        add(new MujDrawPanel(), BorderLayout.CENTER);
+
+        objectPanel = new JPanel();
+        objectPanel.setLayout(new FlowLayout());
+        list = new JList();
+        list.setModel(new DefaultListModel());
+        list.setListData(objects.toArray());
+
+        scList = new JScrollPane(list);
+        scList.setSize(60, 600);
+        objectPanel.add(scList);
+        add(objectPanel, BorderLayout.EAST);
+
+        actionPanel = new JPanel();
+        actionPanel.setLayout(new BorderLayout());
+        actionPanel.setBorder(BorderFactory.createTitledBorder("Actions"));
+        actionList = new JList();
+        actionList.setModel(new DefaultListModel());
+        scActionList = new JScrollPane(actionList);
+        actionPanel.add(scActionList, BorderLayout.CENTER);
+        add(actionPanel, BorderLayout.WEST);
+
+        drawPanel = new MujDrawPanel();
+        drawPanel.setFocusable(true);
+        add(drawPanel, BorderLayout.CENTER);
 
         setSize(800, 600);
         setLocationRelativeTo(null);
     }
 
-    private void initListeners()
-    {
+    private void initListeners() {
         btCircle.addActionListener(this::btKruhActionPerformed);
         btRectangle.addActionListener(this::btObdelnikActionPerformed);
         btTriangle.addActionListener(this::btTrojuhelnikActionPerformed);
+        btLine.addActionListener(this::btLineActionPerformed);
+
+        CustomMouseListener mouseListener = new CustomMouseListener();
+        drawPanel.addMouseListener(mouseListener);
+        drawPanel.addMouseMotionListener(mouseListener);
+    
+        xbEraser.addActionListener(e -> {
+            if (xbEraser.isSelected()) {
+                winEra.refreshList();
+                winEra.setVisible(true);
+            }
+        });
+
+        btUndo.addActionListener(e -> {
+            undoManager.undo();
+            list.setListData(objects.toArray());
+            refreshActionList();
+            repaint();
+        });
+
+        btRedo.addActionListener(e -> {
+            undoManager.redo();
+            list.setListData(objects.toArray());
+            refreshActionList();
+            repaint();
+        });
+
+        int menuShortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+
+        drawPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_Z, menuShortcutMask), "undo");
+        drawPanel.getActionMap().put("undo", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                undoManager.undo();
+                list.setListData(objects.toArray());
+                refreshActionList();
+                repaint();
+            }
+        });
+
+        drawPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_Y, menuShortcutMask), "redo");
+        drawPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
+                KeyStroke.getKeyStroke(KeyEvent.VK_Z, menuShortcutMask | InputEvent.SHIFT_DOWN_MASK), "redo");
+        drawPanel.getActionMap().put("redo", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                undoManager.redo();
+                list.setListData(objects.toArray());
+                refreshActionList();
+                repaint();
+            }
+        });
+
+    }
+
+    private class CustomMouseListener extends MouseAdapter {
+        GraphObject object = null;
+
+        public void mouseClicked(MouseEvent e) {
+            tfx.setText(String.valueOf(e.getX()));
+            tfy.setText(String.valueOf(e.getY()));
+        }
+
+        public void mousePressed(MouseEvent e) {
+            int px = e.getX();
+            int py = e.getY();
+            for (GraphObject o : objects) {
+                if (o.over(px, py))
+                    selectedObjects.add(o);
+            }
+            list.setListData(selectedObjects.toArray());
+            int index = selectedObjects.size() - 1;
+            if (index >= 0) {
+                list.setSelectedIndex(index);
+                object = selectedObjects.get(index);
+            }
+        }
+
+        public void mouseDragged(MouseEvent e) {
+            if (object != null) {
+                int px = e.getX();
+                int py = e.getY();
+
+                int w = drawPanel.getWidth();
+                int h = drawPanel.getHeight();
+                if (0 < px && px < w && 0 < py && py < h)
+                    object.move(px, py);
+                repaint();
+            }
+        }
+
+        public void mouseReleased(MouseEvent e) {
+            selectedObjects.clear();
+            list.setListData(selectedObjects.toArray());
+            object = null;
+            repaint();
+        }
+
+        public void mouseMoved(MouseEvent e) {
+        }
+
+        public void mouseEntered(MouseEvent e) {
+        }
+
+        public void mouseExited(MouseEvent e) {
+        }
     }
 
     void btTrojuhelnikActionPerformed(ActionEvent evt) {
-        winTri = new TriangleEditWindow(this);
         winTri.setVisible(true);
     }
 
     void btKruhActionPerformed(ActionEvent evt) {
-        winCirc = new CircleEditWindow(this);
         winCirc.setVisible(true);
     }
 
     void btObdelnikActionPerformed(ActionEvent evt) {
-        winRect = new RectangleEditWindow(this);
         winRect.setVisible(true);
+    }
+
+    void btLineActionPerformed(ActionEvent evt) {
+        winLine.setVisible(true);
     }
 
     public void btCreateRectangleActionPerformed(ActionEvent actionEvent) {
@@ -106,7 +284,9 @@ public class MainWindow extends javax.swing.JFrame {
         int vyska = winRect.height();
 
         winRect.setVisible(false);
-        objects.add(new Rectangle(x,y,color,vypln,sirka,vyska));
+        undoManager.executeCommand(new AddObjectCommand(objects, new Rectangle(vyska, sirka, color, vypln, x, y)));
+        list.setListData(objects.toArray());
+        refreshActionList();
         repaint();
     }
 
@@ -123,7 +303,9 @@ public class MainWindow extends javax.swing.JFrame {
         }
 
         winTri.setVisible(false);
-        objects.add(new Triangle(vrcholy, color, vypln));
+        undoManager.executeCommand(new AddObjectCommand(objects, new Triangle(vrcholy, color, vypln)));
+        list.setListData(objects.toArray());
+        refreshActionList();
         repaint();
     }
 
@@ -134,27 +316,48 @@ public class MainWindow extends javax.swing.JFrame {
         int y =  Integer.parseInt(tfy.getText());
 
         winCirc.setVisible(false);
-        objects.add(new Circle(x,y, color, vypln, winCirc.getR()));
+        undoManager.executeCommand(new AddObjectCommand(objects, new Circle(x,y, color, vypln, winCirc.getR())));
+        list.setListData(objects.toArray());
+        refreshActionList();
         repaint();
     }
 
+    public void btCreateLineActionPerformed(ActionEvent e) {
+        Color color = ((Barva) cbBarva.getSelectedItem()).color();
+        int x = Integer.parseInt(tfx.getText());
+        int y = Integer.parseInt(tfy.getText());
+        int endX = winLine.getEndX();
+        int endY = winLine.getEndY();
+        int width = winLine.getLineWidth();
+
+        winLine.setVisible(false);
+        undoManager.executeCommand(new AddObjectCommand(objects, new Line(new Point(x, y), new Point(endX, endY), color, width)));
+        list.setListData(objects.toArray());
+        refreshActionList();
+        repaint();
+    }
+
+        public void refreshActionList() {
+            DefaultListModel model = (DefaultListModel) actionList.getModel();
+            model.clear();
+            for (cz.uhk.fim.commands.Command c : undoManager.getUndoStack()) {
+                model.addElement(c.getClass().getSimpleName() + " (Undoable)");
+            }
+            for (int i = undoManager.getRedoStack().size() - 1; i >= 0; i--) {
+                model.addElement(undoManager.getRedoStack().get(i).getClass().getSimpleName() + " (Redoable)");
+            }
+        }
+
         private void initData() {
-        objects.add(new Rectangle(new Point(120,100), blue,true,60,80));
-        objects.add(new Circle(new Point(200,50), red,false,15));
-        Point v0 = new Point(40,120);
-        Point v1 = new Point(200,150);
-        Point v2 = new Point(280,10);
-        Point [] vrcholy  = new Point [3];
-        vrcholy[0] = v0;
-        vrcholy[1] = v1;
-        vrcholy[2] = v2;
-        objects.add(new Triangle(vrcholy, green,false));
+
     }
 
     class MujDrawPanel extends JPanel {
         public MujDrawPanel() {
             setLayout(null);
         }
+
+
 
         @Override
         public void paint(Graphics g) {
@@ -163,9 +366,7 @@ public class MainWindow extends javax.swing.JFrame {
             g2d.setColor(Color.white);
             g2d.fillRect(0, 0, getWidth(), getHeight());
             g2d.setStroke(new BasicStroke(6f));
-            //g2d.setXORMode(Color.BLACK);
             g2d.setColor(black);
-//            g2d.drawRect(3, 3, getWidth()-6, getHeight()-6);
             g2d.setStroke(new BasicStroke(2f));
             objects.forEach(o -> o.draw(g2d));
         }

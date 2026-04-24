@@ -48,4 +48,18 @@ public class Rectangle extends GraphObject {
         else
             g.drawRect(coord.x- width /2, coord.y- height /2, width, height);
     }
+
+    @Override
+    public String toString() {
+        return "rectangle (" + coord + ") " + color + " " + filled;
+    }
+
+    @Override
+    public boolean over(int x, int y) {
+        int sx = coord.x;
+        int sy = coord.y;
+
+        return sx-width/2 <= x && x <= sx+width/2 && sy-height/2 <= y && y <= sy+height/2
+                && filled || ( x < sx-width/2 + 2  || x >= sx+width/2 - 2 || y < sy-height/2 + 2 || y <= sy+height/2 - 2);
+    }
 }

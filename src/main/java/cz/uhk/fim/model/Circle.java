@@ -39,4 +39,18 @@ public class Circle extends GraphObject{
             g.drawOval(coord.x- radius, coord.y- radius, 2* radius, 2* radius);
 
     }
+
+    @Override
+    public String toString() {
+        return "circle (" + coord + ") " + color + " " + filled;
+    }
+
+    @Override
+    public boolean over(int x, int y) {
+        int sx = coord.x;
+        int sy = coord.y;
+
+        return ((x-sx)*(x-sx) + (y-sy)*(y-sy) <= radius*radius)
+                && (filled || (x-sx)*(x-sx) + (y-sy)*(y-sy) >= (radius-2)*(radius-2));
+    }
 }

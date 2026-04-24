@@ -40,5 +40,10 @@ public abstract class GraphObject {
         this.coord = coord;
     }
 
+    public abstract boolean over(int x, int y);
     public abstract void draw(Graphics g);
+
+    public void move(int x, int y) {
+        coord.setLocation(x,y);
+    }
 }
