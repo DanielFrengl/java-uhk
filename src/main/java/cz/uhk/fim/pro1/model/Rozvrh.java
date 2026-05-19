@@ -1,7 +1,7 @@
 package cz.uhk.fim.pro1.model;
 
-import javax.security.auth.Destroyable;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 
 public class Rozvrh {
@@ -11,6 +11,14 @@ public class Rozvrh {
     static final int DELKA_LEKCE = 50;
 
     List<RozvrhovaAkce>[] data;
+
+    @SuppressWarnings("unchecked")
+    public Rozvrh() {
+        data = new List[N_DAYS];
+        for (int i = 0; i < N_DAYS; i++) {
+            data[i] = new ArrayList<>();
+        }
+    }
 
     public boolean pridejAkci(RozvrhovaAkce akce) {
         int den = akce.den.ordinal();
@@ -27,5 +35,9 @@ public class Rozvrh {
             System.err.println("Vkladana akce " + akce + " koliduje s akci " + data[den].get(index));
             return false;
         }
+    }
+
+    public List<RozvrhovaAkce> akceVDni(Den den) {
+        return data[den.ordinal()];
     }
 }

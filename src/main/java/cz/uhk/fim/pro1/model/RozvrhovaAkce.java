@@ -28,6 +28,14 @@ public class RozvrhovaAkce {
         this.ucebna = ucebna;
         this.ucitel = ucitel;
         this.studenti = new ArrayList<>();
+        // pokud znam ucebnu, vezmu jeji kapacitu, jinak 30 (typicky pocet)
+        this.kapacita = (ucebna != null) ? ucebna.kapacita : 30;
+    }
+
+    public RozvrhovaAkce(TypAkce typAkce, Den den, LocalTime casOd, LocalTime casDo, Predmet predmet, Ucebna ucebna, Ucitel ucitel, int kapacita) {
+        this(typAkce, casOd, casDo, predmet, ucebna, ucitel);
+        this.den = den;
+        this.kapacita = kapacita;
     }
 
     public int prihlaseno() {
@@ -44,10 +52,13 @@ public class RozvrhovaAkce {
         return false;
     }
 
+    public boolean odebratStudenta(Student student) {
+        return studenti.remove(student);
+    }
+
     @Override
     public String toString() {
-        return predmet.zkratka + ", " + typAkce + ", " + ucebna.zkratka + ", " + ucitel;
-
+        return predmet.zkratka + ", " + typAkce + ", " + (ucebna != null ? ucebna.zkratka : "?") + ", " + ucitel;
     }
 
 }

@@ -25,6 +25,13 @@ public class Fakulta {
         studenti.put(s2.getUsername(), s2);
     }
 
+    public boolean pridejStudenta(Student s) {
+        if (s == null || s.getUsername() == null) return false;
+        if (studenti.containsKey(s.getUsername())) return false;
+        studenti.put(s.getUsername(), s);
+        return true;
+    }
+
     public void load() {
         CsvOperations.loadPredmetyMap("predmety.csv", this.predmety);
 //        CsvOperations.loadUcitele("ucitele.csv", this.ucitele);
@@ -32,6 +39,19 @@ public class Fakulta {
 //        CsvOperations.loadUcebny("mistnosti.csv", this.ucebny);
         CsvOperations.loadUcebnyMap("mistnosti.csv", this.ucebny);
     }
+
+    public void ulozStudenty(String soubor) {
+        CsvOperations.saveStudenti(soubor, this.studenti);
+    }
+
+    public void nactiStudenty(String soubor) {
+        CsvOperations.loadStudenti(soubor, this.studenti, this.predmety);
+    }
+
+    public HashMap<String, Student> getStudenti() { return studenti; }
+    public HashMap<Integer, Ucitel> getUcitele() { return ucitele; }
+    public HashMap<String, Predmet> getPredmety() { return predmety; }
+    public HashMap<String, Ucebna> getUcebny() { return ucebny; }
 
     HashMap<String,Student> studenti;
     HashMap<Integer,Ucitel> ucitele;
